@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Car Use Tracker</title>
+<style>
+  :root {
+    --bg: #14171a;
+    --panel: #1c2024;
+    --panel-alt: #22272c;
+    --line: #2b3137;
+    --text: #eef1f4;
+    --text-muted: #8b95a1;
+    --text-faint: #5b636c;
+    --accent: #5b8fc7;
+    --accent-bg: rgba(91,143,199,0.12);
+    --green: #3fae6a;
+    --green-bg: rgba(63,174,106,0.14);
+    --amber: #e0a83e;
+    --amber-bg: rgba(224,168,62,0.14);
+    --red: #d0563f;
+    --red-bg: rgba(208,86,63,0.14);
+    --radius: 12px;
+    --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+    --font-data: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 20px 16px 60px; }
+  .hidden { display: none !important; }
+
+  /* Header */
+  .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .topbar h1 { font-size: 17px; font-weight: 600; letter-spacing: 0.2px; }
+  .mode-toggle { display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+  .mode-toggle button {
+    border: none; background: transparent; color: var(--text-muted); font-family: var(--font-body);
+    font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+    letter-spacing: 0.3px; text-transform: uppercase;
+  }
+  .mode-toggle button.active { background: var(--accent); color: #0d1117; }
+
+  /* Cards */
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px; margin-bottom: 14px;
+  }
+  .card h2 { font-size: 13px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; }
+
+  /* Setup screen */
+  #setup-screen .card { margin-top: 40px; }
+  #setup-screen p { color: var(--text-muted); font-size: 14px; margin-bottom: 14px; }
+  label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+  input[type="text"], input[type="number"], input[type="date"] {
+    width: 100%; background: var(--panel-alt); border: 1px solid var(--line); color: var(--text);
+    font-family: var(--font-data); font-size: 15px; padding: 10px 12px; border-radius: 8px; margin-bottom: 14px;
+  }
+  input:focus { outline: none; border-color: var(--accent); }
+  button.primary, button.secondary {
+    width: 100%; padding: 12px; border-radius: 8px; border: none; font-family: var(--font-body);
+    font-size: 15px; font-weight: 600; cursor: pointer; margin-top: 4px;
+  }
+  button.primary { background: var(--accent); color: #0d1117; }
+  button.secondary { background: var(--panel-alt); color: var(--text); border: 1px solid var(--line); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .status-msg { font-size: 13px; margin-top: 10px; text-align: center; }
+  .status-msg.error { color: var(--red); }
+  .status-msg.ok { color: var(--green); }
+
+  /* Gauge */
+  .gauge-wrap { display: flex; flex-direction: column; align-items: center; }
+  canvas#gauge { width: 100%; max-width: 320px; height: auto; }
+  .gauge-figure { font-family: var(--font-data); font-size: 30px; font-weight: 600; margin-top: -18px; }
+  .gauge-sub { color: var(--text-muted); font-size: 13px; margin-top: 2px; }
+
+  /* Rules */
+  .rules-list { list-style: none; }
+  .rules-list li { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .rules-list li:last-child { border-bottom: none; }
+  .rules-list .dot { color: var(--amber); flex-shrink: 0; }
+  .rules-note { color: var(--text-faint); font-size: 12.5px; margin-top: 10px; }
+
+  /* Entry form */
+  .row-2 { display: flex; gap: 10px; }
+  .row-2 > div { flex: 1; }
+
+  /* Trip log */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 4px; border-bottom: 1px solid var(--line); }
+  th { color: var(--text-muted); font-weight: 600; text-transform: uppercase; font-size: 11px; letter-spacing: 0.3px; }
+  td.num { font-family: var(--font-data); text-align: right; }
+  .over { color: var(--red); }
+
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .pill.green { background: var(--green-bg); color: var(--green); }
+  .pill.amber { background: var(--amber-bg); color: var(--amber); }
+  .pill.red { background: var(--red-bg); color: var(--red); }
+
+  .config-grid { display: grid; grid-template-columns: 1fr; gap: 0; }
+  .settings-link { color: var(--text-faint); font-size: 12px; text-align: center; margin-top: 6px; cursor: pointer; text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- SETUP SCREEN -->
+  <div id="setup-screen" class="screen hidden">
+    <div class="card">
+      <h2>Connect this device</h2>
+      <p>Paste the Apps Script deployment URL. This is stored only on this device, and every device using the same URL sees the same data.</p>
+      <label for="url-input">Deployment URL</label>
+      <input type="text" id="url-input" placeholder="https://script.google.com/macros/s/.../exec">
+      <button class="primary" id="test-connection-btn">Connect</button>
+      <div id="setup-status" class="status-msg"></div>
+    </div>
+  </div>
+
+  <!-- MAIN SCREEN -->
+  <div id="main-screen" class="screen hidden">
+    <div class="topbar">
+      <h1>Car Use Tracker</h1>
+      <div class="mode-toggle">
+        <button id="mode-luc-btn">Luc</button>
+        <button id="mode-parent-btn">Parent</button>
+      </div>
+    </div>
+
+    <div id="global-error" class="status-msg error hidden"></div>
+
+    <!-- GAUGE (shown in both modes) -->
+    <div class="card">
+      <div class="gauge-wrap">
+        <canvas id="gauge" width="320" height="180"></canvas>
+        <div class="gauge-figure" id="gauge-figure">$0.00</div>
+        <div class="gauge-sub" id="gauge-sub">remaining this month</div>
+      </div>
+    </div>
+
+    <!-- LUC VIEW -->
+    <div id="luc-view">
+
+      <div id="rules-card" class="card">
+        <h2>Before you drive</h2>
+        <ul class="rules-list">
+          <li><span class="dot">&bull;</span><span>Max 1 passenger, this initial period.</span></li>
+          <li><span class="dot">&bull;</span><span>No phone use at all while driving. If we hear about it from anyone, it's treated the same as being caught by police.</span></li>
+          <li><span class="dot">&bull;</span><span>Location sharing stays on. Not negotiable.</span></li>
+          <li><span class="dot">&bull;</span><span>No eating or drinking in the car.</span></li>
+          <li><span class="dot">&bull;</span><span>Legal P1 basics: 90 km/h max, zero alcohol, no supervising a learner, no high-performance vehicle.</span></li>
+        </ul>
+        <div class="rules-note">Rules version <span id="rules-version"></span></div>
+      </div>
+
+      <div id="ack-card" class="card hidden">
+        <h2>Confirm for this month</h2>
+        <p style="color:var(--text-muted); font-size:14px; margin-bottom:12px;">Tap to confirm you've read and agree to the rules above before logging your first trip this month.</p>
+        <button class="primary" id="ack-btn">I understand and agree</button>
+      </div>
+
+      <div id="entry-card" class="card hidden">
+        <h2>Log a trip</h2>
+        <label for="trip-date">Date</label>
+        <input type="date" id="trip-date">
+        <div class="row-2">
+          <div>
+            <label for="trip-km">Kilometres</label>
+            <input type="number" id="trip-km" inputmode="decimal" placeholder="0">
+          </div>
+          <div>
+            <label for="trip-tolls">Tolls ($)</label>
+            <input type="number" id="trip-tolls" inputmode="decimal" placeholder="0.00">
+          </div>
+        </div>
+        <button class="primary" id="log-trip-btn">Log trip</button>
+        <div id="entry-status" class="status-msg"></div>
+      </div>
+
+      <div class="card">
+        <h2>Your recent trips</h2>
+        <table id="luc-trip-table"><tbody></tbody></table>
+      </div>
+    </div>
+
+    <!-- PARENT VIEW -->
+    <div id="parent-view" class="hidden">
+
+      <div class="card">
+        <h2>Agreement status</h2>
+        <div id="ack-status" style="font-size:14px;"></div>
+        <div id="progress-status" style="font-size:14px; color:var(--text-muted); margin-top:6px;"></div>
+      </div>
+
+      <div class="card">
+        <h2>Trip log</h2>
+        <table id="parent-trip-table">
+          <thead><tr><th>Date</th><th>Km</th><th class="num">Cost</th><th class="num">Balance</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Settings</h2>
+        <label for="cfg-rate">Rate per km ($)</label>
+        <input type="number" id="cfg-rate" inputmode="decimal">
+        <label for="cfg-budget">Monthly budget ($)</label>
+        <input type="number" id="cfg-budget" inputmode="decimal">
+        <label for="cfg-start">Agreement start date</label>
+        <input type="date" id="cfg-start">
+        <label for="cfg-months">Agreement length (months)</label>
+        <input type="number" id="cfg-months" inputmode="numeric">
+        <button class="primary" id="save-config-btn">Save settings</button>
+        <div id="config-status" class="status-msg"></div>
+      </div>
+    </div>
+
+    <div class="settings-link" id="change-device-link">Change deployment URL for this device</div>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  const STORAGE_URL_KEY = 'carTrackerUrl';
+  const STORAGE_MODE_KEY = 'carTrackerMode';
+
+  const setupScreen = document.getElementById('setup-screen');
+  const mainScreen = document.getElementById('main-screen');
+  const urlInput = document.getElementById('url-input');
+  const testBtn = document.getElementById('test-connection-btn');
+  const setupStatus = document.getElementById('setup-status');
+  const globalError = document.getElementById('global-error');
+
+  let deploymentUrl = localStorage.getItem(STORAGE_URL_KEY) || '';
+  let currentMode = localStorage.getItem(STORAGE_MODE_KEY) || 'luc';
+  let latestData = null;
+
+  // ---------- networking ----------
+
+  function apiGet() {
+    return fetch(deploymentUrl, { method: 'GET' }).then(function (r) { return r.json(); });
+  }
+
+  // Sent as text/plain to avoid a CORS preflight, which Apps Script doesn't handle.
+  function apiPost(body) {
+    return fetch(deploymentUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); });
+  }
+
+  function showGlobalError(msg) {
+    globalError.textContent = msg;
+    globalError.classList.remove('hidden');
+  }
+  function clearGlobalError() {
+    globalError.classList.add('hidden');
+  }
+
+  // ---------- setup screen ----------
+
+  testBtn.addEventListener('click', function () {
+    const url = urlInput.value.trim();
+    if (!url) {
+      setupStatus.textContent = 'Paste the deployment URL first.';
+      setupStatus.className = 'status-msg error';
+      return;
+    }
+    testBtn.disabled = true;
+    setupStatus.textContent = 'Connecting...';
+    setupStatus.className = 'status-msg';
+
+    fetch(url).then(function (r) { return r.json(); }).then(function (data) {
+      if (!data || !data.config) throw new Error('Unexpected response');
+      deploymentUrl = url;
+      localStorage.setItem(STORAGE_URL_KEY, url);
+      setupStatus.textContent = 'Connected.';
+      setupStatus.className = 'status-msg ok';
+      setTimeout(function () { showMainScreen(); loadData(); }, 400);
+    }).catch(function (err) {
+      setupStatus.textContent = 'Could not connect. Check the URL and that the deployment access is set to "Anyone".';
+      setupStatus.className = 'status-msg error';
+      testBtn.disabled = false;
+    });
+  });
+
+  document.getElementById('change-device-link').addEventListener('click', function () {
+    mainScreen.classList.add('hidden');
+    setupScreen.classList.remove('hidden');
+    urlInput.value = deploymentUrl;
+  });
+
+  function showMainScreen() {
+    setupScreen.classList.add('hidden');
+    mainScreen.classList.remove('hidden');
+  }
+
+  // ---------- mode toggle ----------
+
+  const modeLucBtn = document.getElementById('mode-luc-btn');
+  const modeParentBtn = document.getElementById('mode-parent-btn');
+  const lucView = document.getElementById('luc-view');
+  const parentView = document.getElementById('parent-view');
+
+  function setMode(mode) {
+    currentMode = mode;
+    localStorage.setItem(STORAGE_MODE_KEY, mode);
+    modeLucBtn.classList.toggle('active', mode === 'luc');
+    modeParentBtn.classList.toggle('active', mode === 'parent');
+    lucView.classList.toggle('hidden', mode !== 'luc');
+    parentView.classList.toggle('hidden', mode !== 'parent');
+  }
+  modeLucBtn.addEventListener('click', function () { setMode('luc'); });
+  modeParentBtn.addEventListener('click', function () { setMode('parent'); });
+
+  // ---------- gauge ----------
+
+  function drawGauge(remaining, budget) {
+    const canvas = document.getElementById('gauge');
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const cx = w / 2, cy = h - 20, r = 130, lineWidth = 18;
+    const percent = budget > 0 ? Math.max(0, Math.min(1, remaining / budget)) : 0;
+
+    const zones = [
+      { from: 0, to: 0.15, color: getComputedStyle(document.documentElement).getPropertyValue('--red').trim() },
+      { from: 0.15, to: 0.40, color: getComputedStyle(document.documentElement).getPropertyValue('--amber').trim() },
+      { from: 0.40, to: 1.0, color: getComputedStyle(document.documentElement).getPropertyValue('--green').trim() }
+    ];
+    zones.forEach(function (z) {
+      ctx.beginPath();
+      ctx.lineWidth = lineWidth;
+      ctx.strokeStyle = z.color;
+      ctx.globalAlpha = 0.28;
+      ctx.arc(cx, cy, r, Math.PI + z.from * Math.PI, Math.PI + z.to * Math.PI, false);
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+
+    // needle
+    const angle = Math.PI + percent * Math.PI;
+    const needleColor = percent < 0.15 ? zones[0].color : (percent < 0.40 ? zones[1].color : zones[2].color);
+    ctx.beginPath();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = needleColor;
+    ctx.lineCap = 'round';
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + (r - lineWidth) * Math.cos(angle), cy + (r - lineWidth) * Math.sin(angle));
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.fillStyle = needleColor;
+    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    const figure = document.getElementById('gauge-figure');
+    figure.textContent = (remaining < 0 ? '-$' : '$') + Math.abs(remaining).toFixed(2);
+    figure.style.color = needleColor;
+  }
+
+  // ---------- render ----------
+
+  function pillFor(percent) {
+    if (percent < 0.15) return '<span class="pill red">Low</span>';
+    if (percent < 0.40) return '<span class="pill amber">Watch</span>';
+    return '<span class="pill green">Healthy</span>';
+  }
+
+  function render(data) {
+    latestData = data;
+    const bal = data.balance;
+    const percent = bal.budget > 0 ? bal.remaining / bal.budget : 0;
+
+    drawGauge(bal.remaining, bal.budget);
+    document.getElementById('gauge-sub').innerHTML =
+      '$' + bal.spent.toFixed(2) + ' spent of $' + bal.budget.toFixed(2) + ' this month &middot; ' + pillFor(percent);
+
+    document.getElementById('rules-version').textContent = data.config.RulesVersion;
+
+    // acknowledgement gate
+    const ackCard = document.getElementById('ack-card');
+    const entryCard = document.getElementById('entry-card');
+    if (data.acknowledgedThisMonth) {
+      ackCard.classList.add('hidden');
+      entryCard.classList.remove('hidden');
+    } else {
+      ackCard.classList.remove('hidden');
+      entryCard.classList.add('hidden');
+    }
+
+    // trip date defaults to today
+    const dateInput = document.getElementById('trip-date');
+    if (!dateInput.value) dateInput.value = new Date().toISOString().slice(0, 10);
+
+    // Luc's recent trips (short list)
+    const lucTable = document.querySelector('#luc-trip-table tbody');
+    lucTable.innerHTML = data.trips.slice(0, 8).map(function (t) {
+      return '<tr><td>' + fmtDate(t.date) + '</td><td class="num">' + Number(t.km).toFixed(0) + ' km</td>' +
+        '<td class="num">$' + Number(t.total).toFixed(2) + '</td></tr>';
+    }).join('');
+
+    // parent view
+    document.getElementById('ack-status').textContent = data.acknowledgement
+      ? (data.acknowledgement.name + ' last confirmed the rules on ' + fmtDate(data.acknowledgement.timestamp) + (data.acknowledgedThisMonth ? ' (current)' : ' (needs reconfirming this month)'))
+      : 'No acknowledgement recorded yet.';
+
+    document.getElementById('progress-status').textContent =
+      'Month ' + Math.min(data.progress.monthsElapsed + 1, data.progress.totalMonths) + ' of ' + data.progress.totalMonths + ' in the initial agreement' +
+      (data.progress.reviewDue ? ' — review is due.' : '.');
+
+    const parentTable = document.querySelector('#parent-trip-table tbody');
+    parentTable.innerHTML = data.trips.map(function (t) {
+      const over = Number(t.balanceAfter) < 0;
+      return '<tr><td>' + fmtDate(t.date) + '</td><td class="num">' + Number(t.km).toFixed(0) + '</td>' +
+        '<td class="num">$' + Number(t.total).toFixed(2) + '</td>' +
+        '<td class="num' + (over ? ' over' : '') + '">$' + Number(t.balanceAfter).toFixed(2) + '</td></tr>';
+    }).join('');
+
+    document.getElementById('cfg-rate').value = data.config.RatePerKm;
+    document.getElementById('cfg-budget').value = data.config.MonthlyBudget;
+    document.getElementById('cfg-start').value = fmtDateInput(data.config.PeriodStart);
+    document.getElementById('cfg-months').value = data.config.PeriodMonths;
+  }
+
+  function fmtDate(d) {
+    const dt = new Date(d);
+    if (isNaN(dt)) return d;
+    return dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+  }
+  function fmtDateInput(d) {
+    const dt = new Date(d);
+    if (isNaN(dt)) return '';
+    return dt.toISOString().slice(0, 10);
+  }
+
+  // ---------- data loading ----------
+
+  function loadData() {
+    clearGlobalError();
+    apiGet().then(render).catch(function (err) {
+      showGlobalError('Could not load data. Check your connection and try again.');
+    });
+  }
+
+  // ---------- actions ----------
+
+  document.getElementById('ack-btn').addEventListener('click', function (e) {
+    const btn = e.target;
+    btn.disabled = true;
+    apiPost({ action: 'acknowledge', name: 'Luc' }).then(function () {
+      loadData();
+    }).catch(function () {
+      showGlobalError('Could not save the acknowledgement. Try again.');
+      btn.disabled = false;
+    });
+  });
+
+  document.getElementById('log-trip-btn').addEventListener('click', function (e) {
+    const btn = e.target;
+    const km = parseFloat(document.getElementById('trip-km').value);
+    const tolls = parseFloat(document.getElementById('trip-tolls').value) || 0;
+    const date = document.getElementById('trip-date').value;
+    const status = document.getElementById('entry-status');
+
+    if (!km || km <= 0) {
+      status.textContent = 'Enter the kilometres for this trip.';
+      status.className = 'status-msg error';
+      return;
+    }
+    btn.disabled = true;
+    status.textContent = 'Saving...';
+    status.className = 'status-msg';
+
+    apiPost({ action: 'logTrip', km: km, tolls: tolls, date: date, driver: 'Luc' }).then(function () {
+      document.getElementById('trip-km').value = '';
+      document.getElementById('trip-tolls').value = '';
+      status.textContent = 'Trip logged.';
+      status.className = 'status-msg ok';
+      btn.disabled = false;
+      loadData();
+    }).catch(function () {
+      status.textContent = 'Could not save. Try again.';
+      status.className = 'status-msg error';
+      btn.disabled = false;
+    });
+  });
+
+  document.getElementById('save-config-btn').addEventListener('click', function (e) {
+    const btn = e.target;
+    const status = document.getElementById('config-status');
+    const updates = {
+      RatePerKm: parseFloat(document.getElementById('cfg-rate').value) || 0,
+      MonthlyBudget: parseFloat(document.getElementById('cfg-budget').value) || 0,
+      PeriodStart: document.getElementById('cfg-start').value,
+      PeriodMonths: parseInt(document.getElementById('cfg-months').value, 10) || 6
+    };
+    btn.disabled = true;
+    status.textContent = 'Saving...';
+    status.className = 'status-msg';
+
+    apiPost({ action: 'updateConfig', updates: updates }).then(function () {
+      status.textContent = 'Settings saved.';
+      status.className = 'status-msg ok';
+      btn.disabled = false;
+      loadData();
+    }).catch(function () {
+      status.textContent = 'Could not save settings.';
+      status.className = 'status-msg error';
+      btn.disabled = false;
+    });
+  });
+
+  // ---------- init ----------
+
+  setMode(currentMode);
+  if (deploymentUrl) {
+    showMainScreen();
+    loadData();
+  } else {
+    setupScreen.classList.remove('hidden');
+  }
+})();
+</script>
+</body>
+</html>
