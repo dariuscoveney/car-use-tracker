@@ -107,9 +107,30 @@
 
   .config-grid { display: grid; grid-template-columns: 1fr; gap: 0; }
   .settings-link { color: var(--text-faint); font-size: 12px; text-align: center; margin-top: 6px; cursor: pointer; text-decoration: underline; }
+
+  /* PIN modal */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+    display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50;
+  }
+  .modal-card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 20px; width: 100%; max-width: 300px;
+  }
+  .modal-card h2 { font-size: 15px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text); margin-bottom: 12px; }
+  .modal-card input { text-align: center; letter-spacing: 4px; font-size: 20px; }
 </style>
 </head>
 <body>
+<div id="pin-modal" class="modal-overlay hidden">
+  <div class="modal-card">
+    <h2>Enter parent PIN</h2>
+    <input type="password" id="pin-input" inputmode="numeric" placeholder="PIN" maxlength="8">
+    <div id="pin-error" class="status-msg error"></div>
+    <button class="primary" id="pin-submit-btn">Unlock</button>
+    <button class="secondary" id="pin-cancel-btn">Cancel</button>
+  </div>
+</div>
 <div class="wrap">
 
   <!-- SETUP SCREEN -->
@@ -320,7 +341,42 @@
     parentView.classList.toggle('hidden', mode !== 'parent');
   }
   modeLucBtn.addEventListener('click', function () { setMode('luc'); });
-  modeParentBtn.addEventListener('click', function () { setMode('parent'); });
+
+  let parentUnlocked = false;
+  const pinModal = document.getElementById('pin-modal');
+  const pinInput = document.getElementById('pin-input');
+  const pinError = document.getElementById('pin-error');
+
+  modeParentBtn.addEventListener('click', function () {
+    if (parentUnlocked) { setMode('parent'); return; }
+    pinInput.value = '';
+    pinError.textContent = '';
+    pinModal.classList.remove('hidden');
+    pinInput.focus();
+  });
+
+  document.getElementById('pin-cancel-btn').addEventListener('click', function () {
+    pinModal.classList.add('hidden');
+  });
+
+  function attemptUnlock() {
+    if (!latestData || !latestData.config) {
+      pinError.textContent = 'Still connecting, try again shortly.';
+      return;
+    }
+    const expected = String(latestData.config.ParentPin || '');
+    if (pinInput.value === expected) {
+      parentUnlocked = true;
+      pinModal.classList.add('hidden');
+      setMode('parent');
+    } else {
+      pinError.textContent = 'Incorrect PIN.';
+      pinInput.value = '';
+      pinInput.focus();
+    }
+  }
+  document.getElementById('pin-submit-btn').addEventListener('click', attemptUnlock);
+  pinInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') attemptUnlock(); });
 
   // ---------- gauge ----------
 
@@ -523,7 +579,7 @@
 
   // ---------- init ----------
 
-  setMode(currentMode);
+  setMode('luc'); // always starts here; reaching parent mode requires the PIN gate above
   if (deploymentUrl) {
     showMainScreen();
     loadData();
